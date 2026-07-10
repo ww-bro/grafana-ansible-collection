@@ -75,6 +75,12 @@
   when: "item.role not in ['Viewer', 'Editor', 'Admin']"
   loop: "{{ grafana_api_keys }}"
 
+- name: "Fail when grafana_api_keys uses an invalid secondsToLive"
+  ansible.builtin.fail:
+    msg: "Check grafana_api_keys. secondsToLive must be a non-negative integer (0 means the token never expires)."
+  when: "item.secondsToLive is defined and (item.secondsToLive is not number or item.secondsToLive | int < 0)"
+  loop: "{{ grafana_api_keys }}"
+
 - name: "Fail when grafana_ldap isn't set when grafana_ini.auth.ldap is"
   ansible.builtin.fail:
     msg: "You need to configure grafana_ldap.servers and grafana_ldap.group_mappings when grafana_ini.auth.ldap is set"

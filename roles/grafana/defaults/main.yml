@@ -196,7 +196,8 @@ grafana_datasources: []
 #      tlsAuthWithCACert: false
 #      tlsSkipVerify: true
 
-# API keys to configure
+# Service accounts + API tokens to configure. secondsToLive is optional and
+# defaults to 0, meaning the token never expires.
 grafana_api_keys: []
 #  - name: "admin"
 #    role: "Admin"
@@ -204,6 +205,7 @@ grafana_api_keys: []
 #    role: "Viewer"
 #  - name: "editor"
 #    role: "Editor"
+#    secondsToLive: 86400
 
 # The location where the keys should be stored.
 grafana_api_keys_dir: "{{ lookup('env', 'HOME') }}/grafana/keys"

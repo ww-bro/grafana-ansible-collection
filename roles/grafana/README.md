@@ -52,6 +52,8 @@ All variables which can be overridden are stored in [defaults/main.yml](defaults
 | `grafana_environment` | {} | Optional Environment param for Grafana installation, useful ie for setting http_proxy |
 | `grafana_plugins` | [] |  List of Grafana plugins which should be installed |
 | `grafana_alert_notifications` | [] | List of alert notification channels to be created, updated, or deleted |
+| `grafana_api_keys` | [] | List of Grafana service accounts to create, each with a corresponding API token. |
+| `grafana_api_keys_dir` | "{{ lookup('env', 'HOME') }}/grafana/keys" | Local directory (on the controller) where created tokens are written as `<name>.key` files, one subdirectory per host. |
 
 Data source example:
 
@@ -94,6 +96,26 @@ grafana_alert_notifications:
   delete_notifiers:
     - name: Channel 2
       uid: channel2
+```
+
+Service account API key example:
+
+**NOTE**: keys are provisioned via the [service accounts API](https://grafana.com/docs/grafana/latest/administration/service-accounts/),
+not the deprecated legacy API keys endpoint. For each item, a service account is
+created (if it doesn't already exist) and a token is created for it (if a token
+with that name doesn't already exist). Tokens cannot be retrieved after creation,
+so the token value is written once to `{{ grafana_api_keys_dir }}/{{ inventory_hostname }}/<name>.key`
+on the controller.
+
+```yaml
+grafana_api_keys:
+  - name: admin
+    role: Admin
+  - name: viewer
+    role: Viewer
+  - name: editor
+    role: Editor
+    secondsToLive: 86400 # optional, token expires after 1 day; defaults to 0 (never expires)
 ```
 
 ## Supported CPU Architectures

@@ -7,29 +7,75 @@
   become: false
   delegate_to: localhost
 
-- name: "Check api key list"
+- name: "Check existing service accounts"
   ansible.builtin.uri:
-    url: "{{ grafana_api_url }}/api/auth/keys"
+    url: "{{ grafana_api_url }}/api/serviceaccounts/search?perpage=1000"
     user: "{{ grafana_ini.security.admin_user }}"
     password: "{{ grafana_ini.security.admin_password }}"
     force_basic_auth: true
     return_content: true
-  register: __existing_api_keys
+  register: __existing_service_accounts
   no_log: "{{ 'false' if lookup('env', 'CI') else 'true' }}"
+  changed_when: false
 
-- name: "Create grafana api keys"
+- name: "Create grafana service accounts"
   ansible.builtin.uri:
-    url: "{{ grafana_api_url }}/api/auth/keys"
+    url: "{{ grafana_api_url }}/api/serviceaccounts"
     user: "{{ grafana_ini.security.admin_user }}"
     password: "{{ grafana_ini.security.admin_password }}"
     force_basic_auth: true
     method: POST
+    status_code: [200, 201]
     body_format: json
     body: "{{ item | to_json }}"
   loop: "{{ grafana_api_keys }}"
+  register: __new_service_accounts
+  no_log: "{{ 'false' if lookup('env', 'CI') else 'true' }}"
+  when: "((__existing_service_accounts['json']['serviceAccounts'] | selectattr('name', 'equalto', item['name'])) | list) | length == 0"
+  changed_when: __new_service_accounts.status == 201
+
+- name: "Build a name to id lookup for all service accounts"
+  ansible.builtin.set_fact:
+    __service_account_ids: >-
+      {{
+        (__existing_service_accounts['json']['serviceAccounts'] | items2dict(key_name='name', value_name='id'))
+        | combine(__new_service_accounts['results'] | selectattr('json', 'defined') | map(attribute='json') | items2dict(key_name='name', value_name='id'))
+      }}
+  changed_when: false
+
+- name: "Check existing tokens for each service account"
+  ansible.builtin.uri:
+    url: "{{ grafana_api_url }}/api/serviceaccounts/{{ __service_account_ids[item['name']] }}/tokens"
+    user: "{{ grafana_ini.security.admin_user }}"
+    password: "{{ grafana_ini.security.admin_password }}"
+    force_basic_auth: true
+    return_content: true
+  loop: "{{ grafana_api_keys }}"
+  register: __existing_tokens
+  no_log: "{{ 'false' if lookup('env', 'CI') else 'true' }}"
+  changed_when: false
+
+- name: "Create service account tokens"
+  ansible.builtin.uri:
+    url: "{{ grafana_api_url }}/api/serviceaccounts/{{ __service_account_ids[item['name']] }}/tokens"
+    user: "{{ grafana_ini.security.admin_user }}"
+    password: "{{ grafana_ini.security.admin_password }}"
+    force_basic_auth: true
+    method: POST
+    status_code: [200, 201]
+    body_format: json
+    body: |-
+      {{ {
+        "name": item['name'],
+        "secondsToLive": item['secondsToLive'] | default(0)
+      } | to_json }}
+  loop: "{{ grafana_api_keys }}"
+  loop_control:
+    index_var: __idx
   register: __new_api_keys
   no_log: "{{ 'false' if lookup('env', 'CI') else 'true' }}"
-  when: "((__existing_api_keys['json'] | selectattr('name', 'equalto', item['name'])) | list) | length == 0"
+  when: "((__existing_tokens['results'][__idx]['json'] | selectattr('name', 'equalto', item['name'])) | list) | length == 0"
+  changed_when: __new_api_keys.status == 201
 
 - name: "Create api keys file to allow the keys to be seen and used by other automation"
   ansible.builtin.copy:
